@@ -185,6 +185,27 @@ def send_text(body):
         log(f"text failed: {e} {detail}")
 
 
+def send_push(body, click_url=None, image=None):
+    topic = os.environ.get("NTFY_TOPIC")
+    if not topic:
+        return
+    headers = {"Title": "Chrome Hearts drop", "Tags": "rotating_light", "Priority": "high"}
+    if click_url:
+        headers["Click"] = click_url
+    if image:
+        headers["Attach"] = image
+    try:
+        session.post(f"https://ntfy.sh/{topic}", data=body.encode(), headers=headers, timeout=15).raise_for_status()
+        log("push sent")
+    except requests.RequestException as e:
+        log(f"push failed: {e}")
+
+
+def send_alert(body, click_url=None, image=None):
+    send_text(body)
+    send_push(body, click_url, image)
+
+
 def text_message(new):
     lines = [f"Chrome Hearts: {len(new)} new product{'s' if len(new) != 1 else ''}"]
     for p in new[:5]:
@@ -198,7 +219,8 @@ def notify(new):
     for p in new:
         log(f"NEW: {p['name']} | {p['price']} | {p['url'] or p['category']}")
 
-    send_text(text_message(new))
+    first = new[0]
+    send_alert(text_message(new), first["url"] or first["category"], first["image"])
 
     webhook = os.environ.get("DISCORD_WEBHOOK")
     if not webhook:
@@ -244,13 +266,13 @@ def check():
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--loop", type=int, default=0, help="seconds between checks (0 = run once)")
-    ap.add_argument("--test-text", action="store_true", help="send a test text and exit")
+    ap.add_argument("--test-text", action="store_true", help="send a test alert and exit")
     args = ap.parse_args()
 
     if args.test_text:
-        if not os.environ.get("TEXT_TO"):
-            sys.exit("Set TEXT_TO=+1XXXXXXXXXX first")
-        send_text("Chrome Hearts watcher test: texts are working.")
+        if not (os.environ.get("TEXT_TO") or os.environ.get("NTFY_TOPIC")):
+            sys.exit("Set TEXT_TO or NTFY_TOPIC first")
+        send_alert("Chrome Hearts watcher test: alerts are working.", BASE)
         return
 
     if not args.loop:
